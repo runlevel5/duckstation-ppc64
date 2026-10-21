@@ -123,6 +123,8 @@ ALWAYS_INLINE void PauseCPU()
 #elif defined(CPU_ARCH_RISCV64)
   // Probably wrong... pause is optional :/
   asm volatile("fence" ::: "memory");
+#elif defined(CPU_ARCH_PPC64)
+  asm volatile("or 1,1,1\n\tor 2,2,2" ::: "memory");
 #else
 #pragma warning("Missing implementation")
 #endif
