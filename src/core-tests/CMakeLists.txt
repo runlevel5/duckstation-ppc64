@@ -11,6 +11,7 @@ add_executable(core-tests
   controller_test_utils.cpp
   controller_test_utils.h
   cpu_disasm_tests.cpp
+  cpu_bench_tests.cpp
   cpu_execution_tests.cpp
   cpu_pgxp_tests.cpp
   cpu_test_harness.cpp
