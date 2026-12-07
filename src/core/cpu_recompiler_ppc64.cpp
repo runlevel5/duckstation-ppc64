@@ -17,6 +17,7 @@
 
 #include <cstring>
 #include <limits>
+#include <utility>
 
 #ifdef CPU_ARCH_PPC64
 
@@ -49,7 +50,7 @@ static constexpr u32 ELFV2_LINKAGE_AREA_SIZE = 32;
 static bool ppcIsCallerSavedRegister(u32 id);
 static void ppcMoveAddressToReg(Assembler* ppcAsm, GPR reg, const void* addr);
 static void ppcEmitJmp(Assembler* ppcAsm, const void* ptr);
-static void ppcEmitCall(Assembler* ppcAsm, const void* ptr);
+static void ppcEmitCall(Assembler* ppcAsm, const void* ptr, u32 pointer_args = 0);
 static void ppcEmitFarLoad(Assembler* ppcAsm, GPR reg, const void* addr);
 static void ppcEmitAddImm(Assembler* ppcAsm, GPR rd, GPR rs, s32 imm);
 static void ppcEmitStateLoad32(Assembler* ppcAsm, GPR rt, u32 offset);
@@ -110,12 +111,16 @@ void ppcEmitJmp(Assembler* ppcAsm, const void* ptr)
   ppcAsm->bctr();
 }
 
-void ppcEmitCall(Assembler* ppcAsm, const void* ptr)
+void ppcEmitCall(Assembler* ppcAsm, const void* ptr, u32 pointer_args /*= 0*/)
 {
-  // ELFv2 requires the caller to extend 32-bit arguments. All of our helpers take unsigned 32-bit arguments.
-  ppcAsm->clrldi(RARG1, RARG1, 32);
-  ppcAsm->clrldi(RARG2, RARG2, 32);
-  ppcAsm->clrldi(RARG3, RARG3, 32);
+  // ELFv2 requires the caller to extend 32-bit arguments. Our helpers take unsigned 32-bit arguments, except for
+  // the pointers in pointer_args (bit 0 is the first argument), which are already 64 bits wide.
+  if (!(pointer_args & 1u))
+    ppcAsm->clrldi(RARG1, RARG1, 32);
+  if (!(pointer_args & 2u))
+    ppcAsm->clrldi(RARG2, RARG2, 32);
+  if (!(pointer_args & 4u))
+    ppcAsm->clrldi(RARG3, RARG3, 32);
 
   // Global entry points expect their own address in r12, they derive the TOC from it.
   ppcMoveAddressToReg(ppcAsm, RSCRATCH2, ptr);
@@ -434,7 +439,7 @@ void CPU::PPC64Recompiler::EmitMov(GPR dst, u32 val)
 
 void CPU::PPC64Recompiler::EmitCall(const void* ptr)
 {
-  ppcEmitCall(ppcAsm, ptr);
+  ppcEmitCall(ppcAsm, ptr, std::exchange(m_pointer_call_args, 0));
 }
 
 void CPU::PPC64Recompiler::SafeADDIW(GPR rd, GPR rs, u32 imm)
@@ -720,6 +725,14 @@ void CPU::PPC64Recompiler::GenerateCall(const void* func, s32 arg1reg /*= -1*/, 
   if (arg3reg >= 0 && arg3reg != static_cast<s32>(RARG3))
     ppcAsm->mr(RARG3, static_cast<GPR>(arg3reg));
   EmitCall(func);
+}
+
+void CPU::PPC64Recompiler::LoadArgRegWithConstant(u32 arg, const void* ptr)
+{
+  DebugAssert(arg >= 1 && arg <= 3);
+  const GPR reg = (arg == 1) ? RARG1 : ((arg == 2) ? RARG2 : RARG3);
+  ppcMoveAddressToReg(ppcAsm, reg, ptr);
+  m_pointer_call_args |= (1u << (arg - 1));
 }
 
 void CPU::PPC64Recompiler::EndBlock(const std::optional<u32>& newpc, bool do_event_test)
