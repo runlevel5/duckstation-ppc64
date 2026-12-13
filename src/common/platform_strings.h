@@ -13,6 +13,8 @@
 #define CPU_ARCH_STR "arm64"
 #elifdef CPU_ARCH_RISCV64
 #define CPU_ARCH_STR "riscv64"
+#elifdef CPU_ARCH_PPC64
+#define CPU_ARCH_STR "ppc64le"
 #else
 #error Unknown architecture.
 #endif
